@@ -69,7 +69,7 @@ assert_nginx_modules() {
         fi
     done
     local module
-    for module in ngx_rtmp_module.so ngx_stream_module.so; do
+    for module in ngx_rtmp_module.so ngx_stream_module.so ngx_http_xslt_filter_module.so; do
         if ! docker exec "$CONTAINER_NAME" test -f "/usr/lib/nginx/modules/$module"; then
             echo "Missing Nginx module: $module" >&2
             exit 1
@@ -84,7 +84,15 @@ assert_hls_and_stats() {
         exit 1
     fi
     if ! docker exec "$CONTAINER_NAME" wget -qO- http://127.0.0.1:8080/stat | grep -F "<rtmp>" >/dev/null; then
-        echo "RTMP statistics page did not respond." >&2
+        echo "RTMP statistics XML (/stat) did not respond." >&2
+        exit 1
+    fi
+    if ! docker exec "$CONTAINER_NAME" wget -qO- http://127.0.0.1:8080/stat | grep -F "xml-stylesheet" >/dev/null; then
+        echo "RTMP statistics XML (/stat) lost its stylesheet reference." >&2
+        exit 1
+    fi
+    if ! docker exec "$CONTAINER_NAME" wget -qO- http://127.0.0.1:8080/stat.html | grep -F "<title>RTMP statistics</title>" >/dev/null; then
+        echo "RTMP statistics HTML (/stat.html) was not rendered." >&2
         exit 1
     fi
 }

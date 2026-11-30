@@ -12,7 +12,8 @@ Fork of [tiangolo/nginx-rtmp-docker](https://github.com/tiangolo/nginx-rtmp-dock
 
 * Nginx and the RTMP/stream modules are Alpine packages, loaded as dynamic modules. **A custom `nginx.conf` must start with `include /etc/nginx/modules/*.conf;`**
 * The default config uses `worker_processes 1` instead of `auto` + `rtmp_auto_push`, which does not work with this Nginx build.
-* The default config also writes HLS to `/tmp/hls` and serves `/stat` and `/hls` over HTTP on port `8080`.
+* The default config also writes HLS to `/tmp/hls` and serves `/stat` (XML), `/stat.html` (the same stats rendered to HTML by Nginx) and `/hls` over HTTP on port `8080`.
+* `/stat.html` exists because browsers are removing XSLT support, so `/stat` + `stat.xsl` will stop rendering in them. It needs the `nginx-mod-http-xslt-filter` module, which is included.
 
 ## Upstream documentation
 
