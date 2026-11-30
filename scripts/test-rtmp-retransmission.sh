@@ -54,21 +54,39 @@ start_container() {
     fi
 }
 
-assert_nginx_build_flags() {
-    echo "Checking Nginx build flags"
+assert_nginx_modules() {
+    echo "Checking Nginx modules"
     docker exec "$CONTAINER_NAME" nginx -V >"$WORK_DIR/nginx-version.log" 2>&1
     local flags=(
-        "--add-module=/tmp/build/nginx-rtmp-module/nginx-rtmp-module-1.2.2"
-        "--with-stream"
+        "--with-stream=dynamic"
         "--with-stream_ssl_module"
     )
     local flag
     for flag in "${flags[@]}"; do
         if ! grep -F -- "$flag" "$WORK_DIR/nginx-version.log" >/dev/null; then
-            echo "Nginx was not compiled with expected configure argument: $flag" >&2
+            echo "Nginx was not built with expected configure argument: $flag" >&2
             exit 1
         fi
     done
+    local module
+    for module in ngx_rtmp_module.so ngx_stream_module.so; do
+        if ! docker exec "$CONTAINER_NAME" test -f "/usr/lib/nginx/modules/$module"; then
+            echo "Missing Nginx module: $module" >&2
+            exit 1
+        fi
+    done
+}
+
+assert_hls_and_stats() {
+    echo "Checking HLS output and RTMP statistics"
+    if ! docker exec "$CONTAINER_NAME" sh -c 'ls /tmp/hls/test*.ts >/dev/null 2>&1'; then
+        echo "No HLS fragments were written to /tmp/hls." >&2
+        exit 1
+    fi
+    if ! docker exec "$CONTAINER_NAME" wget -qO- http://127.0.0.1:8080/stat | grep -F "<rtmp>" >/dev/null; then
+        echo "RTMP statistics page did not respond." >&2
+        exit 1
+    fi
 }
 
 write_rtmps_config() {
@@ -84,7 +102,8 @@ write_rtmps_config() {
         -out "$WORK_DIR/certs/cert.pem" >/dev/null 2>&1
 
     cat >"$WORK_DIR/nginx-rtmps.conf" <<'CONF'
-worker_processes auto;
+include /etc/nginx/modules/*.conf;
+worker_processes 1;
 rtmp_auto_push on;
 events {}
 
@@ -196,8 +215,9 @@ run_case() {
 }
 
 start_container
-assert_nginx_build_flags
+assert_nginx_modules
 run_case "rtmp" "rtmp://127.0.0.1:1935/live/test"
+assert_hls_and_stats
 
 docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
 write_rtmps_config

@@ -1,26 +1,34 @@
-[![Deploy](https://github.com/tiangolo/nginx-rtmp-docker/workflows/Deploy/badge.svg)](https://github.com/tiangolo/nginx-rtmp-docker/actions?query=workflow%3ADeploy)
+# nginx-rtmp (Alpine fork)
 
-## Supported tags and respective `Dockerfile` links
+Fork of [tiangolo/nginx-rtmp-docker](https://github.com/tiangolo/nginx-rtmp-docker), rebuilt on Alpine Linux.
 
-* [`latest` _(Dockerfile)_](https://github.com/tiangolo/nginx-rtmp-docker/blob/master/Dockerfile)
+**Why this fork:** the upstream image compiles a fixed Nginx 1.23.2 on `buildpack-deps:bullseye` (Debian 11, no longer receiving security updates), so its weekly rebuilds don't pick up new fixes. This fork installs Nginx and the RTMP module from Alpine's maintained packages (`nginx`, `nginx-mod-rtmp`, `nginx-mod-stream`), so every rebuild picks up Alpine's security fixes.
 
-**Note**: Note: There are [tags for each build date](https://hub.docker.com/r/tiangolo/nginx-rtmp/tags). If you need to "pin" the Docker image version you use, you can select one of those tags. E.g. `tiangolo/nginx-rtmp:latest-2020-08-16`.
+**Image**: `ghcr.io/nikakoy131/nginx-rtmp`
 
-# nginx-rtmp
+**Tags**: `latest`, plus one tag per build date, e.g. `latest-2026-11-30`. Rebuilt every Monday.
+
+**Differences from upstream:**
+
+* Nginx and the RTMP/stream modules are Alpine packages, loaded as dynamic modules. **A custom `nginx.conf` must start with `include /etc/nginx/modules/*.conf;`**
+* The default config uses `worker_processes 1` instead of `auto` + `rtmp_auto_push`, which does not work with this Nginx build.
+* The default config also writes HLS to `/tmp/hls` and serves `/stat` and `/hls` over HTTP on port `8080`.
+
+## Upstream documentation
 
 [**Docker**](https://www.docker.com/) image with [**Nginx**](http://nginx.org/en/) using the [**nginx-rtmp-module**](https://github.com/arut/nginx-rtmp-module) module for live multimedia (video) streaming.
 
 ## Description
 
-This [**Docker**](https://www.docker.com/) image can be used to create an RTMP server for multimedia / video streaming using [**Nginx**](http://nginx.org/en/) and [**nginx-rtmp-module**](https://github.com/arut/nginx-rtmp-module), built from the current latest sources (Nginx 1.15.0 and nginx-rtmp-module 1.2.1).
+This [**Docker**](https://www.docker.com/) image can be used to create an RTMP server for multimedia / video streaming using [**Nginx**](http://nginx.org/en/) and [**nginx-rtmp-module**](https://github.com/arut/nginx-rtmp-module).
 
 This was inspired by other similar previous images from [dvdgiessen](https://hub.docker.com/r/dvdgiessen/nginx-rtmp-docker/), [jasonrivers](https://hub.docker.com/r/jasonrivers/nginx-rtmp/), [aevumdecessus](https://hub.docker.com/r/aevumdecessus/docker-nginx-rtmp/) and by an [OBS Studio post](https://obsproject.com/forum/resources/how-to-set-up-your-own-private-rtmp-server-using-nginx.50/).
 
 The main purpose (and test case) to build it was to allow streaming from [**OBS Studio**](https://obsproject.com/) to different clients at the same time.
 
-**GitHub repo**: <https://github.com/tiangolo/nginx-rtmp-docker>
+**Upstream GitHub repo**: <https://github.com/tiangolo/nginx-rtmp-docker>
 
-**Docker Hub image**: <https://hub.docker.com/r/tiangolo/nginx-rtmp/>
+**Upstream Docker Hub image**: <https://hub.docker.com/r/tiangolo/nginx-rtmp/>
 
 ## Details
 
@@ -29,7 +37,7 @@ The main purpose (and test case) to build it was to allow streaming from [**OBS 
 * For the simplest case, just run a container with this image:
 
 ```bash
-docker run -d -p 1935:1935 --name nginx-rtmp tiangolo/nginx-rtmp
+docker run -d -p 1935:1935 --name nginx-rtmp ghcr.io/nikakoy131/nginx-rtmp
 ```
 
 ## How to test with OBS Studio and VLC
@@ -93,29 +101,12 @@ docker logs nginx-rtmp
 If you need to modify the configurations you can create a file `nginx.conf` and replace the one in this image using a `Dockerfile` that is based on the image, for example:
 
 ```Dockerfile
-FROM tiangolo/nginx-rtmp
+FROM ghcr.io/nikakoy131/nginx-rtmp
 
 COPY nginx.conf /etc/nginx/nginx.conf
 ```
 
-The current `nginx.conf` contains:
-
-```Nginx
-worker_processes auto;
-rtmp_auto_push on;
-events {}
-rtmp {
-    server {
-        listen 1935;
-        listen [::]:1935 ipv6only=on;
-
-        application live {
-            live on;
-            record off;
-        }
-    }
-}
-```
+The current `nginx.conf` is in [`nginx.conf`](nginx.conf) in this repo. Keep its first line (`include /etc/nginx/modules/*.conf;`), it loads the RTMP module.
 
 You can start from it and modify it as you need. Here's the [documentation related to `nginx-rtmp-module`](https://github.com/arut/nginx-rtmp-module/wiki/Directives).
 
@@ -159,7 +150,7 @@ rtmp {
 Then build a small image with your custom configuration:
 
 ```Dockerfile
-FROM tiangolo/nginx-rtmp
+FROM ghcr.io/nikakoy131/nginx-rtmp
 
 COPY nginx.conf /etc/nginx/nginx.conf
 ```
@@ -184,9 +175,7 @@ rtmps://<domain>/live/<key>
 
 ## Technical details
 
-* This image is built from the same base official images that most of the other official images, as Python, Node, Postgres, Nginx itself, etc. Specifically, [buildpack-deps](https://hub.docker.com/_/buildpack-deps/) which is in turn based on [debian](https://hub.docker.com/_/debian/). So, if you have any other image locally you probably have the base image layers already downloaded.
-
-* It is built from the official sources of **Nginx** and **nginx-rtmp-module** without adding anything else. (Surprisingly, most of the available images that include **nginx-rtmp-module** are made from different sources, old versions or add several other components).
+* This image is based on the official [alpine](https://hub.docker.com/_/alpine/) image and installs **Nginx** and **nginx-rtmp-module** from Alpine packages, so security fixes come from Alpine.
 
 * It has a simple default configuration that should allow you to send one or more streams to it and have several clients receiving multiple copies of those streams simultaneously. (It includes `rtmp_auto_push` and an automatic number of worker processes).
 
